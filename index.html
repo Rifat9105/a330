@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"/>
+<title>A330 TSM + IPC</title>
+
+<!-- PWA / installable -->
+<link rel="manifest" href="manifest.webmanifest"/>
+<meta name="theme-color" content="#020817"/>
+
+<!-- iOS home-screen app -->
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="A330 TSM/IPC"/>
+<link rel="apple-touch-icon" href="icon-180.png"/>
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png"/>
+
+<script src="jszip.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;-webkit-text-size-adjust:100%}
+body{background:#020817;color:#E2E8F0;font-family:'IBM Plex Sans',-apple-system,system-ui,sans-serif;min-height:100vh;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:1000px;margin:0 auto;padding:env(safe-area-inset-top) calc(16px + env(safe-area-inset-right)) 60px calc(16px + env(safe-area-inset-left))}
+.hdr{display:flex;align-items:center;gap:12px;padding:24px 0 14px;border-bottom:1px solid #1E293B;margin-bottom:14px}
+.logo{width:38px;height:38px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:20px}
+.title{font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:17px;font-weight:700;color:#F8FAFC;letter-spacing:.5px}
+.sub{font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:11px;color:#64748B;letter-spacing:2px}
+.stat{margin-left:auto;text-align:right;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace}
+.stat .n{font-size:22px;font-weight:700}
+.stat .l{font-size:10px;color:#475569}
+.tabs{display:flex;gap:8px;margin-bottom:18px}
+.tab{flex:1;text-align:center;padding:12px;border-radius:8px;cursor:pointer;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:13px;font-weight:700;letter-spacing:1px;border:1px solid #1E293B;background:#0A1628;color:#475569;transition:all .15s}
+.tab.on-tsm{border-color:#EF4444;color:#EF4444;background:#EF444411}
+.tab.on-ipc{border-color:#3B82F6;color:#3B82F6;background:#3B82F611}
+.drop{border:2px dashed #1E3A5F;border-radius:10px;padding:40px 24px;text-align:center;cursor:pointer;background:#050D1A;margin-bottom:20px;transition:all .2s}
+.drop:hover{border-color:#334155}
+.drop .ic{font-size:32px;margin-bottom:10px}
+.drop .t{font-size:14px;color:#94A3B8;margin-bottom:4px}
+.drop .s{font-size:12px;color:#475569;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace}
+.searchbar{display:flex;gap:10px;background:#0A1628;border:1px solid #1E3A5F;border-radius:8px;padding:4px 4px 4px 14px;margin-bottom:12px}
+.searchbar input{flex:1;background:transparent;border:none;color:#E2E8F0;font-size:15px;padding:12px 0;font-family:'IBM Plex Sans',-apple-system,system-ui,sans-serif}
+.searchbar input:focus{outline:none}
+.btn{border:none;border-radius:6px;padding:0 22px;font-size:13px;font-weight:700;cursor:pointer;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;letter-spacing:.5px;color:#fff}
+.btn-tsm{background:linear-gradient(135deg,#EF4444,#B91C1C)}
+.btn-ipc{background:linear-gradient(135deg,#3B82F6,#1D4ED8)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;align-items:center}
+.chip{font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:11px;cursor:pointer;border-radius:4px;padding:5px 11px;color:#475569;background:#0F172A;border:1px solid #1E293B}
+.meta{font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:11px;color:#475569;margin-bottom:12px}
+.empty{text-align:center;padding:46px 0;color:#475569;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:13px}
+.spin{width:18px;height:18px;border:2px solid #334155;border-radius:50%;display:inline-block;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+/* TSM cards */
+.card{background:#0F172A;border:1px solid #1E3A5F33;border-radius:6px;padding:14px 16px;margin-bottom:10px;animation:fade .25s ease}
+.card .top{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.badge{border-radius:3px;padding:2px 8px;font-size:12px;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-weight:700;letter-spacing:.5px}
+.ctitle{font-size:14px;font-weight:600;color:#F1F5F9}
+.cchap{margin-left:auto;font-size:10px;color:#475569;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace}
+.snip{font-size:13px;color:#CBD5E1;line-height:1.65}
+.refs{margin-top:10px;padding-top:8px;border-top:1px solid #1E293B;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.reftag{font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:11px;color:#93C5FD;background:#1E293B;border:1px solid #334155;border-radius:3px;padding:2px 7px}
+.expander{margin-top:10px;background:none;border:none;cursor:pointer;font-size:12px;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;padding:0}
+.warn{background:#EF444411;border-left:2px solid #EF4444;padding:6px 10px;margin:6px 0;font-size:12px;color:#FCA5A5;line-height:1.6}
+.caut{background:#F59E0B11;border-left:2px solid #F59E0B;padding:6px 10px;margin:6px 0;font-size:12px;color:#FCD34D;line-height:1.6}
+.topic{margin:10px 0}
+.topic .tt{font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:11px;letter-spacing:1px;margin-bottom:4px}
+.topic .tb{font-size:13px;color:#CBD5E1;line-height:1.7}
+mark{padding:0}
+/* IPC rows */
+.iprow{display:grid;grid-template-columns:minmax(140px,1.4fr) minmax(150px,2fr) 110px 70px 48px;gap:10px;align-items:center;padding:10px 12px;border-radius:4px;margin-bottom:4px;animation:fade .2s ease}
+.iphead{display:grid;grid-template-columns:minmax(140px,1.4fr) minmax(150px,2fr) 110px 70px 48px;gap:10px;padding:0 12px 6px;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:10px;color:#475569;letter-spacing:1px}
+.ippn{font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:13px;font-weight:700;color:#E2E8F0;word-break:break-all}
+.ipname{font-size:13px;color:#CBD5E1}
+.ipmono{font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:11px}
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(2,8,23,.85);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+.modalbox{background:#0A1628;border-radius:10px;max-width:900px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+.modalhdr{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #1E293B;flex-wrap:wrap}
+.modalstrip{display:flex;flex-wrap:wrap;gap:14px;padding:10px 16px;background:#0F172A;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:12px;color:#94A3B8}
+.modalstrip b{color:#E2E8F0}
+.svgarea{flex:1;overflow:auto;background:#fff;display:flex;align-items:center;justify-content:center;min-height:300px}
+.svgarea img{max-width:100%;height:auto;display:block}
+.pager{display:flex;align-items:center;justify-content:center;gap:16px;padding:10px;border-top:1px solid #1E293B;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:12px;color:#94A3B8}
+.pbtn{background:#1E293B;border:1px solid #334155;color:#93C5FD;border-radius:5px;padding:5px 14px;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:12px;cursor:pointer}
+.pbtn:disabled{background:#0F172A;color:#334155;cursor:default}
+.xbtn{margin-left:auto;background:none;border:none;color:#64748B;font-size:20px;cursor:pointer;line-height:1}
+.foot{margin-top:40px;padding-top:20px;border-top:1px solid #0F172A;text-align:center;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:10px;color:#1E293B}
+::-webkit-scrollbar{width:7px}::-webkit-scrollbar-track{background:#0F172A}::-webkit-scrollbar-thumb{background:#334155;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <div class="logo" id="logo" style="background:linear-gradient(135deg,#EF4444,#B91C1C)">✈</div>
+    <div>
+      <div class="title">A330-300 / RR TRENT 700</div>
+      <div class="sub" id="subtitle">TSM + IPC TECHNICAL SEARCH · LOCAL</div>
+    </div>
+    <div class="stat"><div class="n" id="statNum" style="color:#475569">—</div><div class="l" id="statLbl">LOADED</div></div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab on-tsm" id="tabTSM" onclick="switchTab('tsm')">⚠ TSM · FAULT ISOLATION</div>
+    <div class="tab" id="tabIPC" onclick="switchTab('ipc')">⚙ IPC · PART SEARCH</div>
+  </div>
+
+  <div id="panel"></div>
+
+  <div class="foot">A330-343 · MSN F1420 / F1445 / F1527 · RR TRENT 772B-60 · runs entirely in your browser · nothing is uploaded</div>
+</div>
+
+<div id="modalRoot"></div>
+
+<script>
+"use strict";
+/* ════════════════════════════════════════════════════════════════════════
+   A330 TSM + IPC combined search — vanilla JS, fully offline after first load
+   (JSZip + fonts are the only CDN fetches; the app logic is self-contained)
+   ════════════════════════════════════════════════════════════════════════ */
+
+const ATA_COLORS = {
+  "05":"#F59E0B","11":"#F59E0B","21":"#06B6D4","22":"#8B5CF6","23":"#EC4899",
+  "24":"#3B82F6","25":"#A855F7","26":"#EF4444","27":"#10B981","28":"#F97316",
+  "29":"#14B8A6","30":"#6366F1","31":"#0EA5E9","32":"#EAB308","33":"#D946EF",
+  "34":"#818CF8","35":"#2DD4BF","36":"#F43F5E","38":"#22D3EE","49":"#84CC16",
+  "52":"#FB7185","53":"#FBBF24","54":"#A3E635","55":"#34D399","56":"#60A5FA",
+  "57":"#C084FC","71":"#22D3EE","72":"#FB923C","73":"#4ADE80","77":"#FB923C",
+  "78":"#E879F9","79":"#FACC15"
+};
+const ataColor = ch => ATA_COLORS[ch] || "#94A3B8";
+const esc = s => (s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function decodeEntities(s){ if(!s) return ""; const t=document.createElement("textarea"); t.innerHTML=s; return t.value; }
+function stripTags(xml){ return decodeEntities(xml.replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim(); }
+function attr(s,k){ const m=s.match(new RegExp(k+'="([^"]*)"')); return m?m[1]:""; }
+const normPN = s => (s||"").toUpperCase().replace(/[\s\-_.]/g,"");
+
+/* ── shared state ── */
+const STATE = {
+  active: "tsm",
+  tsm: { modules: [], pub: null, loaded: false, query: "", submitted: "", chap: "ALL" },
+  ipc: { records: [], zip: null, svgMap: {}, svgCache: {}, pub: null, loaded: false,
+         query: "", submitted: "", mode: "auto", chap: "ALL", selected: null, selSheet: 0 }
+};
+
+/* ════════ TSM parsing ════════ */
+function parseTSM(xml, fileName){
+  const tm = xml.match(/<task\b([^>]*)>/); const a = tm?tm[1]:"";
+  const chap=attr(a,"chapnbr"),sect=attr(a,"sectnbr"),subj=attr(a,"subjnbr");
+  const func=attr(a,"func"),seq=attr(a,"seq"),conf=attr(a,"confltr");
+  let ata=""; if(chap){ ata=[chap,sect,subj,func,seq].filter(Boolean).join("-"); if(conf&&conf.trim())ata+="-"+conf.trim(); }
+  const tt=xml.match(/<task\b[^>]*>(?:<effect[^>]*\/>)?<title>([^<]*)<\/title>/);
+  const title=tt?decodeEntities(tt[1]):"(untitled)";
+  const cm=xml.match(/<chapter\b[^>]*>(?:<effect[^>]*\/>)?<title>([^<]*)<\/title>/);
+  const chapter=cm?decodeEntities(cm[1]):"";
+  const refs=[]; const seen=new Set();
+  const rRe=/<refext\s+refman="([A-Z]+)"\s+refloc="([^"]*)"[^>]*>([^<]*)<\/refext>/g; let r;
+  while((r=rRe.exec(xml))!==null){ const k=r[1]+":"+r[2]; if(!seen.has(k)){seen.add(k);refs.push({man:r[1],loc:r[2],label:decodeEntities(r[3])});} }
+  const topics=[]; const tRe=/<topic>(?:<title>([^<]*)<\/title>)?([\s\S]*?)<\/topic>/g; let t;
+  while((t=tRe.exec(xml))!==null){ const tb=stripTags(t[2]); if(tb) topics.push({title:t[1]?decodeEntities(t[1]):"",body:tb}); }
+  const warnings=(xml.match(/<warning\b[\s\S]*?<\/warning>/g)||[]).map(stripTags).filter(Boolean);
+  const cautions=(xml.match(/<caution\b[\s\S]*?<\/caution>/g)||[]).map(stripTags).filter(Boolean);
+  const body=stripTags(xml);
+  return {file:fileName,ata,chapNum:chap,title,chapter,refs,topics,warnings,cautions,body,
+          searchText:(title+" "+chapter+" "+body).toLowerCase()};
+}
+function scoreTSM(m,terms,q){
+  let s=0; const tl=m.title.toLowerCase(),al=m.ata.toLowerCase(); q=q.toLowerCase().trim();
+  if(tl===q)s+=1000; if(al.includes(q)&&q.length>=4)s+=400; if(tl.includes(q))s+=200;
+  for(const t of terms){ if(!t)continue; if(tl.includes(t))s+=40; if(m.chapter.toLowerCase().includes(t))s+=8;
+    let i=0,c=0; while((i=m.searchText.indexOf(t,i))!==-1&&c<8){c++;i+=t.length;} s+=c; }
+  return s;
+}
+function snippetTSM(m,terms){
+  const text=m.body,low=text.toLowerCase(); let pos=-1;
+  for(const t of terms){ if(t.length<3)continue; const p=low.indexOf(t); if(p!==-1){pos=p;break;} }
+  if(pos===-1)pos=0; const st=Math.max(0,pos-80),en=Math.min(text.length,st+300);
+  return (st>0?"…":"")+text.slice(st,en).trim()+(en<text.length?"…":"");
+}
+
+/* ════════ IPC parsing ════════ */
+function parseIPC(xml){
+  const recs=[]; const cm=xml.match(/<chapter\b[^>]*>(?:<effect[^>]*\/>)?<title>([^<]*)<\/title>/);
+  const chapTitle=cm?decodeEntities(cm[1]):"";
+  const figRe=/<figure\b([^>]*)>([\s\S]*?)<\/figure>/g; let fm;
+  while((fm=figRe.exec(xml))!==null){
+    const fa=fm[1],fb=fm[2];
+    const chap=attr(fa,"chapnbr"),sect=attr(fa,"sectnbr"),unit=attr(fa,"unitnbr"),fig=attr(fa,"fignbr");
+    const ft=fb.match(/<title>([^<]*)<\/title>/); const figTitle=ft?decodeEntities(ft[1]):"";
+    const figRef=[chap,sect,unit,fig].filter(Boolean).join("-");
+    const ipcRef=`${chap}-${sect}-${unit} FIG ${fig}`;
+    const sheets=[]; const sRe=/<sheet\b([^>]*)\/?>/g; let sm;
+    while((sm=sRe.exec(fb))!==null){ const g=attr(sm[1],"gnbr"); if(g&&/^G/.test(g))sheets.push(g); }
+    const iRe=/<item\b([^>]*)>([\s\S]*?)<\/item>/g; let im;
+    while((im=iRe.exec(fb))!==null){
+      const ia=im[1],ib=im[2];
+      const pn=ib.match(/<pnr[^>]*>([^<]*)<\/pnr>/); if(!pn||!pn[1].trim())continue;
+      const mfr=ib.match(/<mfr>([^<]*)<\/mfr>/);
+      const nm=ib.match(/<lbl>([^<]*)<\/lbl>/)||ib.match(/<kwd>([^<]*)<\/kwd>/);
+      const upa=ib.match(/<upa>([^<]*)<\/upa>/); const eff=ib.match(/<effect effrg="([^"]*)"/);
+      recs.push({pn:pn[1].trim(),pnNorm:normPN(pn[1]),mfr:mfr?mfr[1]:"",
+        name:nm?decodeEntities(nm[1]):"",item:attr(ia,"itemnbr"),
+        figRef,figTitle,ipcRef,sheets,chap,chapTitle,upa:upa?upa[1]:"",eff:eff?eff[1]:""});
+    }
+  }
+  return recs;
+}
+function queryIPC(records,raw,mode,chapFilter){
+  const q=raw.trim(); if(!q)return null;
+  const qN=normPN(q),qL=q.toLowerCase(); const terms=(qL.match(/[a-z0-9]+/g)||[]);
+  const scored=[];
+  for(const r of records){
+    if(chapFilter!=="ALL"&&r.chap!==chapFilter)continue; let s=0;
+    if(mode!=="name"&&qN.length>=2){ if(r.pnNorm===qN)s+=1000; else if(r.pnNorm.startsWith(qN))s+=400; else if(r.pnNorm.includes(qN))s+=150; }
+    if(mode!=="pn"){ const nl=r.name.toLowerCase();
+      if(nl===qL)s+=800; else if(nl.startsWith(qL))s+=300;
+      else { let all=true; for(const t of terms){ if(t.length>=2&&!nl.includes(t)){all=false;break;} }
+        if(all&&terms.length)s+=120; else if(nl.includes(qL))s+=80; } }
+    if(s>0)scored.push({r,s});
+  }
+  scored.sort((a,b)=>b.s-a.s||a.r.pn.localeCompare(b.r.pn));
+  return {items:scored.slice(0,200).map(x=>x.r),total:scored.length};
+}
+
+/* ════════ ZIP loading ════════ */
+async function loadZip(kind,file){
+  const S=STATE[kind]; S.loaded=false;
+  renderPanel(); setProgress(kind,"Reading archive…");
+  try{
+    const zip=await JSZip.loadAsync(file);
+    const dtoName=Object.keys(zip.files).find(n=>n.endsWith("publicationMessageDTO.xml"));
+    let pub=null;
+    if(dtoName){ const dto=await zip.files[dtoName].async("string");
+      const ac=dto.match(/<string>(A3\d0|A\d{3})<\/string>/);
+      const rev=(dto.match(/_(\d{8})_/)||[])[1]||"";
+      pub={acType:ac?ac[1]:"A330",rev}; }
+    S.pub=pub;
+
+    if(kind==="tsm"){
+      const names=Object.keys(zip.files).filter(n=>/\/XML\/EN\d+\.xml$/i.test(n)&&!zip.files[n].dir);
+      const out=[];
+      for(let i=0;i<names.length;i++){
+        if(i%200===0) setProgress(kind,`Parsing modules… ${i}/${names.length}`);
+        try{ const xml=await zip.files[names[i]].async("string");
+          if(!/<task\b/.test(xml))continue;
+          const m=parseTSM(xml,names[i].split("/").pop());
+          if(m.ata||m.title!=="(untitled)")out.push(m);
+        }catch(e){}
+      }
+      out.sort((a,b)=>a.ata.localeCompare(b.ata));
+      S.modules=out; S.loaded=true;
+    } else {
+      S.zip=zip;
+      const svgMap={};
+      for(const n of Object.keys(zip.files)){ if(/\.svg$/i.test(n)){ svgMap[n.split("/").pop().replace(/\.svg$/i,"")]=n; } }
+      S.svgMap=svgMap;
+      const names=Object.keys(zip.files).filter(n=>/\/XML\/EN\w+\.xml$/i.test(n)&&!/\/VIRTUAL\//.test(n)&&!zip.files[n].dir);
+      const all=[];
+      for(let i=0;i<names.length;i++){
+        if(i%200===0) setProgress(kind,`Parsing figures… ${i}/${names.length} (${all.length} parts)`);
+        try{ const xml=await zip.files[names[i]].async("string");
+          if(xml.indexOf("<figure")===-1)continue;
+          const recs=parseIPC(xml); for(const r of recs)all.push(r);
+        }catch(e){}
+      }
+      S.records=all; S.loaded=true;
+    }
+  }catch(e){ setProgress(kind,"Error: "+e.message); return; }
+  renderPanel(); updateStat();
+}
+async function getSvg(gnbr){
+  const S=STATE.ipc;
+  if(S.svgCache[gnbr])return S.svgCache[gnbr];
+  const path=S.svgMap[gnbr]; if(!path||!S.zip)return null;
+  const text=await S.zip.files[path].async("string");
+  const url="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(text);
+  S.svgCache[gnbr]=url; return url;
+}
+
+/* ════════ rendering ════════ */
+const $ = id => document.getElementById(id);
+let progressMsg = {tsm:"",ipc:""};
+function setProgress(kind,msg){ progressMsg[kind]=msg; const el=$("dropText"); if(el&&STATE.active===kind)el.textContent=msg; }
+
+function switchTab(kind){
+  STATE.active=kind;
+  $("tabTSM").className="tab"+(kind==="tsm"?" on-tsm":"");
+  $("tabIPC").className="tab"+(kind==="ipc"?" on-ipc":"");
+  $("logo").style.background = kind==="tsm" ? "linear-gradient(135deg,#EF4444,#B91C1C)" : "linear-gradient(135deg,#3B82F6,#1D4ED8)";
+  $("subtitle").textContent = kind==="tsm" ? "TROUBLE SHOOTING MANUAL · FAULT ISOLATION" : "ILLUSTRATED PARTS CATALOG · P/N ⇄ NAME";
+  renderPanel(); updateStat();
+}
+function updateStat(){
+  const k=STATE.active,S=STATE[k];
+  if(k==="tsm"){ $("statNum").textContent=S.modules.length||"—"; $("statNum").style.color=S.modules.length?"#10B981":"#475569"; $("statLbl").textContent="FAULT MODULES"; }
+  else { const u=new Set(S.records.map(r=>r.pn)).size; $("statNum").textContent=S.records.length?u.toLocaleString():"—"; $("statNum").style.color=S.records.length?"#10B981":"#475569"; $("statLbl").textContent="UNIQUE P/N"; }
+}
+
+function renderPanel(){
+  const k=STATE.active,S=STATE[k];
+  if(!S.loaded){ renderDrop(k); return; }
+  if(k==="tsm")renderTSM(); else renderIPC();
+}
+
+function renderDrop(kind){
+  const accent = kind==="tsm" ? "#EF4444" : "#3B82F6";
+  const what = kind==="tsm" ? "TSM" : "IPC";
+  $("panel").innerHTML = `
+    <div class="drop" id="dropZone">
+      <div class="ic" id="dropIcon">🗜</div>
+      <div class="t" id="dropText">Drop your ${what} .zip here, or click to browse</div>
+      <div class="s">Airbus SGML/XML export · parsing happens in your browser</div>
+    </div>
+    <input type="file" id="fileInput" accept=".zip,application/zip" style="display:none"/>
+    <div class="empty">Load the ${what} archive to begin.</div>`;
+  const zone=$("dropZone"),inp=$("fileInput");
+  zone.onclick=()=>inp.click();
+  zone.ondragover=e=>{e.preventDefault();zone.style.borderColor=accent;};
+  zone.ondragleave=()=>{zone.style.borderColor="#1E3A5F";};
+  zone.ondrop=e=>{e.preventDefault();zone.style.borderColor="#1E3A5F";if(e.dataTransfer.files[0]){startLoad(kind,e.dataTransfer.files[0]);}};
+  inp.onchange=e=>{ if(e.target.files[0])startLoad(kind,e.target.files[0]); e.target.value=""; };
+}
+function startLoad(kind,file){
+  $("dropIcon").textContent="⏳";
+  $("dropText").innerHTML='<span class="spin" style="border-top-color:'+(kind==="tsm"?"#EF4444":"#3B82F6")+'"></span> Loading…';
+  setTimeout(()=>loadZip(kind,file),30);
+}
+
+/* ── TSM panel ── */
+function renderTSM(){
+  const S=STATE.tsm;
+  const chapMap={}; for(const m of S.modules)if(m.chapNum)chapMap[m.chapNum]=m.chapter;
+  const chapters=Object.entries(chapMap).sort((a,b)=>a[0].localeCompare(b[0]));
+  let html=`
+    <div class="meta" style="display:flex;gap:14px;flex-wrap:wrap">
+      ${S.pub?.acType?`<span>AC: <b style="color:#94A3B8">${esc(S.pub.acType)}</b></span>`:""}
+      ${S.pub?.rev?`<span>REV: <b style="color:#94A3B8">${esc(S.pub.rev)}</b></span>`:""}
+      <span>${S.modules.length} fault modules</span>
+    </div>
+    <div class="searchbar">
+      <input id="tsmQ" placeholder="Search fault, system, ATA (e.g. 32-00), LGCIU, IDG, hard landing…" value="${esc(S.query)}"/>
+      <button class="btn btn-tsm" onclick="doTSM()">SEARCH</button>
+    </div>
+    <div class="chips" id="tsmChips">
+      <span class="chip" data-c="ALL" style="${chipStyle(S.chap==='ALL','#94A3B8')}">ALL</span>
+      ${chapters.map(([n,name])=>`<span class="chip" data-c="${n}" title="${esc(name)}" style="${chipStyle(S.chap===n,ataColor(n))}">${n}</span>`).join("")}
+    </div>
+    <div id="tsmResults"></div>`;
+  $("panel").innerHTML=html;
+  const q=$("tsmQ");
+  q.oninput=e=>S.query=e.target.value;
+  q.onkeydown=e=>{ if(e.key==="Enter")doTSM(); };
+  $("tsmChips").querySelectorAll(".chip").forEach(c=>c.onclick=()=>{S.chap=c.dataset.c;renderTSM();if(S.submitted)doTSM();});
+  if(S.submitted){ $("tsmQ").value=S.query; renderTSMResults(); }
+}
+function doTSM(){ const S=STATE.tsm; S.submitted=S.query=$("tsmQ").value; renderTSMResults(); }
+function renderTSMResults(){
+  const S=STATE.tsm; const box=$("tsmResults"); if(!box)return;
+  const q=S.submitted.trim(); if(!q){box.innerHTML="";return;}
+  const terms=(q.toLowerCase().match(/[a-z0-9\-]+/g)||[]);
+  const meaningful=terms.filter(t=>t.length>=3).sort((a,b)=>b.length-a.length);
+  const anchor=meaningful[0]||null;
+  let pool=S.modules; if(S.chap!=="ALL")pool=pool.filter(m=>m.chapNum===S.chap);
+  const scored=[];
+  for(const m of pool){ if(anchor&&!m.searchText.includes(anchor)&&!m.ata.toLowerCase().includes(anchor))continue;
+    const s=scoreTSM(m,terms,q); if(s>0)scored.push({m,s}); }
+  scored.sort((a,b)=>b.s-a.s);
+  const items=scored.slice(0,60).map(x=>x.m);
+  let html=`<div class="meta">${scored.length} MATCH${scored.length!==1?"ES":""}${scored.length>60?" (top 60)":""}</div>`;
+  if(!items.length){ box.innerHTML=html+`<div class="empty">No matching fault isolation procedures.</div>`; return; }
+  html+=items.map((m,i)=>tsmCard(m,terms,i)).join("");
+  box.innerHTML=html;
+}
+function tsmCard(m,terms,i){
+  const col=ataColor(m.chapNum); const snip=snippetTSM(m,terms);
+  const wc=m.warnings.length,cc=m.cautions.length;
+  const refTags=m.refs.slice(0,6).map(r=>`<span class="reftag" title="${esc(r.label)}">${esc(r.man)} ${esc(r.loc)}</span>`).join("")+(m.refs.length>6?`<span style="font-size:11px;color:#475569">+${m.refs.length-6}</span>`:"");
+  return `<div class="card" style="border-left:3px solid ${col}">
+    <div class="top">
+      <span class="badge" style="background:${col}22;color:${col};border:1px solid ${col}55">${esc(m.ata||"—")}</span>
+      <span class="ctitle">${hlHTML(m.title,terms)}</span>
+      <span class="cchap">${esc(m.chapter)}</span>
+    </div>
+    ${(wc||cc)?`<div style="font-size:11px;color:#FCA5A5;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;margin-bottom:6px">${wc?`⚠ ${wc} warning(s) `:""}${cc?`△ ${cc} caution(s)`:""}</div>`:""}
+    <div class="snip" data-full="0">${hlHTML(snip,terms)}</div>
+    <div class="detail" style="display:none">${tsmDetail(m,terms)}</div>
+    ${m.refs.length?`<div class="refs"><span style="font-size:10px;color:#475569;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;letter-spacing:1px">REFERS TO:</span>${refTags}</div>`:""}
+    <button class="expander" style="color:${col}" onclick="toggleCard(this)">▼ full fault isolation procedure</button>
+  </div>`;
+}
+function tsmDetail(m,terms){
+  let h="";
+  for(const w of m.warnings)h+=`<div class="warn"><b style="font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:10px;letter-spacing:1px">WARNING</b><br>${hlHTML(w,terms)}</div>`;
+  for(const c of m.cautions)h+=`<div class="caut"><b style="font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:10px;letter-spacing:1px">CAUTION</b><br>${hlHTML(c,terms)}</div>`;
+  for(const tp of m.topics){ const col=ataColor(m.chapNum);
+    h+=`<div class="topic">${tp.title?`<div class="tt" style="color:${col}">${esc(tp.title.toUpperCase())}</div>`:""}<div class="tb">${hlHTML(tp.body.slice(0,1500),terms)}${tp.body.length>1500?"…":""}</div></div>`; }
+  return h;
+}
+function toggleCard(btn){
+  const card=btn.closest(".card"); const snip=card.querySelector(".snip"); const det=card.querySelector(".detail");
+  const open=det.style.display!=="none";
+  det.style.display=open?"none":"block"; snip.style.display=open?"block":"none";
+  btn.textContent=open?"▼ full fault isolation procedure":"▲ collapse";
+}
+
+/* ── IPC panel ── */
+function renderIPC(){
+  const S=STATE.ipc;
+  const chapMap={}; for(const r of S.records)if(r.chap)chapMap[r.chap]=r.chapTitle;
+  const chapters=Object.entries(chapMap).sort((a,b)=>a[0].localeCompare(b[0]));
+  const figCount=new Set(S.records.map(r=>r.figRef)).size;
+  let html=`
+    <div class="meta" style="display:flex;gap:14px;flex-wrap:wrap">
+      ${S.pub?.acType?`<span>AC: <b style="color:#94A3B8">${esc(S.pub.acType)}</b></span>`:""}
+      <span>LINE ITEMS: <b style="color:#94A3B8">${S.records.length.toLocaleString()}</b></span>
+      <span>FIGURES: <b style="color:#94A3B8">${figCount.toLocaleString()}</b></span>
+    </div>
+    <div class="searchbar">
+      <input id="ipcQ" placeholder="Part number (e.g. NSA8206-012) or name (e.g. o-ring, valve, bracket)…" value="${esc(S.query)}"/>
+      <button class="btn btn-ipc" onclick="doIPC()">SEARCH</button>
+    </div>
+    <div class="chips">
+      <span style="font-size:11px;color:#475569;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;margin-right:4px">SEARCH BY:</span>
+      ${[["auto","AUTO"],["pn","PART No."],["name","NAME"]].map(([m,l])=>`<span class="chip" onclick="setIPCMode('${m}')" style="${chipStyle(S.mode===m,'#3B82F6')}">${l}</span>`).join("")}
+    </div>
+    <div class="chips" id="ipcChips">
+      <span class="chip" data-c="ALL" style="${chipStyle(S.chap==='ALL','#94A3B8')}">ALL</span>
+      ${chapters.map(([n,name])=>`<span class="chip" data-c="${n}" title="${esc(name)}" style="${chipStyle(S.chap===n,ataColor(n))}">${n}</span>`).join("")}
+    </div>
+    <div id="ipcResults"></div>`;
+  $("panel").innerHTML=html;
+  const q=$("ipcQ");
+  q.oninput=e=>S.query=e.target.value;
+  q.onkeydown=e=>{ if(e.key==="Enter")doIPC(); };
+  $("ipcChips").querySelectorAll(".chip").forEach(c=>c.onclick=()=>{S.chap=c.dataset.c;renderIPC();if(S.submitted)doIPC();});
+  if(S.submitted){ $("ipcQ").value=S.query; renderIPCResults(); }
+}
+function setIPCMode(m){ STATE.ipc.mode=m; renderIPC(); if(STATE.ipc.submitted)doIPC(); }
+function doIPC(){ const S=STATE.ipc; S.submitted=S.query=$("ipcQ").value; renderIPCResults(); }
+function renderIPCResults(){
+  const S=STATE.ipc; const box=$("ipcResults"); if(!box)return;
+  const res=queryIPC(S.records,S.submitted,S.mode,S.chap);
+  if(!res){box.innerHTML="";return;}
+  let html=`<div class="meta">${res.total.toLocaleString()} MATCH${res.total!==1?"ES":""}${res.total>200?" (top 200)":""}</div>`;
+  if(!res.items.length){ box.innerHTML=html+`<div class="empty">No matching parts.</div>`; return; }
+  html+=`<div class="iphead"><span>PART NUMBER · MFR</span><span>NOMENCLATURE</span><span>IPC REF</span><span>ITEM</span><span style="text-align:right">FIG</span></div>`;
+  const q=S.submitted;
+  html+=res.items.map((r,i)=>{
+    const col=ataColor(r.chap); const hasFig=r.sheets&&r.sheets.length>0;
+    return `<div class="iprow" style="background:${i%2?'#0C1322':'#0F172A'};border-left:3px solid ${col};cursor:${hasFig?'pointer':'default'}" ${hasFig?`onclick="openFig(${i})"`:""} title="${hasFig?'Click to view figure':'No illustration'}">
+      <div class="ippn">${hlHTML(r.pn,q)}${r.mfr?`<span style="color:#475569;font-weight:400;font-size:11px"> · ${esc(r.mfr)}</span>`:""}</div>
+      <div class="ipname">${hlHTML(r.name||"—",q)}</div>
+      <div class="ipmono" style="color:${col}" title="${esc(r.figTitle)}">${esc(r.ipcRef)}</div>
+      <div class="ipmono" style="color:#64748B">it ${esc(r.item)}</div>
+      <div class="ipmono" style="text-align:right">${hasFig?`<span style="color:${col};border:1px solid ${col}55;border-radius:3px;padding:2px 6px;font-size:10px">FIG</span>`:`<span style="color:#475569">${r.upa?"×"+parseInt(r.upa,10):"—"}</span>`}</div>
+    </div>`;
+  }).join("");
+  box.innerHTML=html;
+  S._lastResults=res.items;
+}
+
+/* ── IPC figure modal ── */
+function openFig(idx){
+  const S=STATE.ipc; const part=S._lastResults[idx]; if(!part)return;
+  S.selected=part; S.selSheet=0; renderModal();
+}
+function closeFig(){ STATE.ipc.selected=null; $("modalRoot").innerHTML=""; }
+async function renderModal(){
+  const S=STATE.ipc; const part=S.selected; if(!part){ $("modalRoot").innerHTML=""; return; }
+  const col=ataColor(part.chap); const sheets=part.sheets||[];
+  $("modalRoot").innerHTML=`
+    <div class="modal" onclick="closeFig()">
+      <div class="modalbox" style="border:1px solid ${col}55" onclick="event.stopPropagation()">
+        <div class="modalhdr">
+          <span class="badge" style="color:${col};background:${col}18;border:1px solid ${col}55;font-size:13px;padding:3px 9px">${esc(part.ipcRef)}</span>
+          <span style="font-size:14px;color:#F1F5F9;font-weight:600">${esc(part.figTitle)}</span>
+          <button class="xbtn" onclick="closeFig()">✕</button>
+        </div>
+        <div class="modalstrip">
+          <span>ITEM <b>${esc(part.item)}</b></span>
+          <span>P/N <b>${esc(part.pn)}</b></span>
+          ${part.mfr?`<span>MFR <b>${esc(part.mfr)}</b></span>`:""}
+          <span>${esc(part.name)}</span>
+          ${part.upa?`<span>QTY <b>×${parseInt(part.upa,10)}</b></span>`:""}
+          ${part.eff?`<span>EFF <b>${esc(part.eff)}</b></span>`:""}
+        </div>
+        <div class="svgarea" id="svgArea"><div style="color:#64748B;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;padding:40px">Loading figure…</div></div>
+        ${sheets.length>1?`<div class="pager">
+          <button class="pbtn" id="pPrev" onclick="sheetNav(-1)">◂ PREV</button>
+          <span id="pLabel">SHEET 1 / ${sheets.length}</span>
+          <button class="pbtn" id="pNext" onclick="sheetNav(1)">NEXT ▸</button></div>`:""}
+      </div>
+    </div>`;
+  loadSheet();
+}
+async function loadSheet(){
+  const S=STATE.ipc; const part=S.selected; const sheets=part.sheets||[];
+  const area=$("svgArea"); if(!area)return;
+  const g=sheets[S.selSheet];
+  if(!g){ area.innerHTML=`<div style="color:#64748B;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;padding:40px;text-align:center">Illustration not found.</div>`; return; }
+  area.innerHTML=`<div style="color:#64748B;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;padding:40px">Loading figure…</div>`;
+  try{ const url=await getSvg(g);
+    if(url) area.innerHTML=`<img src="${url}" alt="${esc(part.figTitle)}"/>`;
+    else area.innerHTML=`<div style="color:#64748B;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;padding:40px;text-align:center">Illustration not found for this sheet.</div>`;
+  }catch(e){ area.innerHTML=`<div style="color:#64748B;font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;padding:40px;text-align:center">Could not load illustration.</div>`; }
+  const lbl=$("pLabel"); if(lbl)lbl.textContent=`SHEET ${S.selSheet+1} / ${sheets.length}`;
+  const pv=$("pPrev"),nx=$("pNext"); if(pv)pv.disabled=S.selSheet===0; if(nx)nx.disabled=S.selSheet===sheets.length-1;
+}
+function sheetNav(d){
+  const S=STATE.ipc; const sheets=S.selected.sheets||[];
+  S.selSheet=Math.max(0,Math.min(sheets.length-1,S.selSheet+d)); loadSheet();
+}
+
+/* ── shared helpers ── */
+function chipStyle(on,col){
+  return `font-family:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace;font-size:11px;cursor:pointer;border-radius:4px;padding:5px 11px;`+
+    (on?`color:${col};background:${col}18;border:1px solid ${col}66`:`color:#475569;background:#0F172A;border:1px solid #1E293B`);
+}
+function hlHTML(text,terms){
+  text=esc(text);
+  const ts=(terms||[]).filter(t=>t.length>=2).map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  if(!ts.length)return text;
+  const re=new RegExp("("+ts.join("|")+")","gi");
+  return text.replace(re,m=>`<mark style="background:#F59E0B44;color:#FDE68A">${m}</mark>`);
+}
+
+/* init */
+switchTab("tsm");
+
+/* register service worker for offline launch (PWA) */
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); });
+}
+</script>
+</body>
+</html>
